@@ -79,7 +79,7 @@ public sealed class AutoDesignManager : ISavable, IReadOnlyList<AutoDesignSet>, 
     public void DuplicateDesignSet(AutoDesignSet set)
     {
         var name = set.Name;
-        var match = Regex.Match(name, @"\(Duplicate( (?<Number>\d+))?\)$",
+        var match = Regex.Match(name, @"\((?:Duplicate|副本)( (?<Number>\d+))?\)$",
             RegexOptions.Compiled | RegexOptions.NonBacktracking | RegexOptions.ExplicitCapture);
         if (match.Success)
         {

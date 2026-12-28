@@ -35,9 +35,9 @@ public readonly record struct MaterialValueIndex(
     #region Prepared StringU8 slot names - see SlotName().
 
     private static readonly StringU8 SlotNameInvalid    = new("Invalid"u8);
-    private static readonly StringU8 SlotNameHair       = BodySlot.Hair.StringU8;
-    private static readonly StringU8 SlotNameFace       = BodySlot.Face.StringU8;
-    private static readonly StringU8 SlotNameTailEar    = new($"{BodySlot.Tail} / {BodySlot.Ear}");
+    private static readonly StringU8 SlotNameHair       = new("头发"u8);
+    private static readonly StringU8 SlotNameFace       = new("脸部"u8);
+    private static readonly StringU8 SlotNameTailEar    = new("尾巴 / 耳朵"u8);
     private static readonly StringU8 SlotNameConnector1 = new("Connector 1"u8);
     private static readonly StringU8 SlotNameConnector2 = new("Connector 2"u8);
     private static readonly StringU8 SlotNameBody3      = new("Body 3"u8);
@@ -312,9 +312,9 @@ public readonly record struct MaterialValueIndex(
         {
             DrawObjectType.Invalid                      => "Invalid",
             DrawObjectType.Human when SlotIndex < 10    => $"{((uint)SlotIndex).ToEquipSlot().ToName()}",
-            DrawObjectType.Human when SlotIndex is 10   => $"{BodySlot.Hair}",
-            DrawObjectType.Human when SlotIndex is 11   => $"{BodySlot.Face}",
-            DrawObjectType.Human when SlotIndex is 12   => $"{BodySlot.Tail} / {BodySlot.Ear}",
+            DrawObjectType.Human when SlotIndex is 10   => SlotNameHair.ToString(),
+            DrawObjectType.Human when SlotIndex is 11   => SlotNameFace.ToString(),
+            DrawObjectType.Human when SlotIndex is 12   => SlotNameTailEar.ToString(),
             DrawObjectType.Human when SlotIndex is 13   => "Connector 1",
             DrawObjectType.Human when SlotIndex is 14   => "Connector 2",
             DrawObjectType.Human when SlotIndex is 15   => "Body 3",

@@ -6,10 +6,10 @@ namespace Glamourer.Gui.Tabs.DesignTab;
 public sealed class DesignColorCombo(DesignColors designColors, bool skipAutomatic) : SimpleFilterCombo<string>(SimpleFilterType.Text)
 {
     public override StringU8 DisplayString(in string value)
-        => new(value);
+        => value is DesignColors.AutomaticName ? DesignColors.AutomaticNameU8 : new(value);
 
     public override string FilterString(in string value)
-        => value;
+        => value is DesignColors.AutomaticName ? DesignColors.AutomaticNameU8.ToString() : value;
 
     public override IEnumerable<string> GetBaseItems()
         => skipAutomatic ? designColors.Keys.OrderBy(k => k) : designColors.Keys.OrderBy(k => k).Prepend(DesignColors.AutomaticName);
