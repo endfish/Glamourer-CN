@@ -29,6 +29,7 @@ public sealed class Design : DesignBase, ISavable, IDesignStandIn, IFileSystemVa
         : base(other)
     {
         Tags                   = [.. other.Tags];
+        _compatibilityFields   = other._compatibilityFields;
         Description            = other.Description;
         QuickDesign            = other.QuickDesign;
         ForcedRedraw           = other.ForcedRedraw;
@@ -42,6 +43,11 @@ public sealed class Design : DesignBase, ISavable, IDesignStandIn, IFileSystemVa
 
     // Metadata
     public new const int FileVersion = 3;
+
+    // Retain existing CN design metadata when saving locally. It never participates in application or IPC.
+    private static readonly string[] CompatibilityKeys =
+        ["CustomizePlusAssociation", "ApplyCustomizePlusAssociation", "CustomizePlusApplicationMode"];
+    private Dictionary<string, JsonElement>? _compatibilityFields;
 
     public Guid                     Identifier             { get; internal init; }
     public IFileSystemData<Design>? Node                   { get; set; }
@@ -105,6 +111,9 @@ public sealed class Design : DesignBase, ISavable, IDesignStandIn, IFileSystemVa
     #region Serialization
 
     public new void Serialize(Utf8JsonWriter j)
+        => Serialize(j, false);
+
+    private void Serialize(Utf8JsonWriter j, bool localFile)
     {
         j.WriteStartObject();
         j.WriteNumber("FileVersion"u8, FileVersion);
@@ -137,6 +146,12 @@ public sealed class Design : DesignBase, ISavable, IDesignStandIn, IFileSystemVa
         SerializeMaterials(j);
         SerializeMods(j);
         Links.Serialize(j, "Links"u8);
+        if (localFile && _compatibilityFields != null)
+            foreach (var (name, value) in _compatibilityFields)
+            {
+                j.WritePropertyName(name);
+                value.WriteTo(j);
+            }
         j.WriteEndObject();
     }
 
@@ -289,6 +304,9 @@ public sealed class Design : DesignBase, ISavable, IDesignStandIn, IFileSystemVa
         if (design.LastEdit < creationDate)
             design.LastEdit = creationDate;
         design.Path.Folder   = json.PropertyOrDefault("FileSystemFolder"u8, string.Empty);
+        foreach (var key in CompatibilityKeys)
+            if (json.TryGetProperty(key, out var property))
+                (design._compatibilityFields ??= [])[key] = property.Clone();
         design.Path.SortName = json.TryReadProperty("SortOrderName"u8, out string? sn, true) ? sn?.FixName() : null;
 
         design.SetWriteProtected(json.PropertyOrDefault("WriteProtected"u8, false));
@@ -468,7 +486,7 @@ public sealed class Design : DesignBase, ISavable, IDesignStandIn, IFileSystemVa
     public void Save(Stream stream)
     {
         using var j = new Utf8JsonWriter(stream, JsonFunctions.WriterOptions);
-        Serialize(j);
+        Serialize(j, true);
     }
 
     public string LogName(string fileName)

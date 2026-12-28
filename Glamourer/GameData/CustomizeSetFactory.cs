@@ -1,5 +1,4 @@
-﻿using Dalamud.Game;
-using Dalamud.Interface.Textures;
+﻿using Dalamud.Interface.Textures;
 using Dalamud.Plugin.Services;
 using ImSharp;
 using Lumina.Excel;
@@ -100,10 +99,10 @@ internal class CustomizeSetFactory(
         set.NpcOptions = npcCustomizations.OrderBy(p => p.Item1).ThenBy(p => p.Item2.Value).ToArray();
     }
 
-    private readonly ExcelSheet<CharaMakeCustomize> _customizeSheet = gameData.GetExcelSheet<CharaMakeCustomize>(ClientLanguage.English);
-    private readonly ExcelSheet<Lobby>              _lobbySheet     = gameData.GetExcelSheet<Lobby>(ClientLanguage.English);
-    private readonly ExcelSheet<RawRow>             _hairSheet      = gameData.GetExcelSheet<RawRow>(ClientLanguage.English, "HairMakeType");
-    private readonly ExcelSheet<Tribe>              _tribeSheet     = gameData.GetExcelSheet<Tribe>(ClientLanguage.English);
+    private readonly ExcelSheet<CharaMakeCustomize> _customizeSheet = gameData.GetExcelSheet<CharaMakeCustomize>(gameData.Language);
+    private readonly ExcelSheet<Lobby>              _lobbySheet     = gameData.GetExcelSheet<Lobby>(gameData.Language);
+    private readonly ExcelSheet<RawRow>             _hairSheet      = gameData.GetExcelSheet<RawRow>(gameData.Language, "HairMakeType");
+    private readonly ExcelSheet<Tribe>              _tribeSheet     = gameData.GetExcelSheet<Tribe>(gameData.Language);
 
     // Those color pickers are shared between all races.
     private readonly CustomizeData[] _highlightPicker      = colors.GetColors(CustomizeIndex.HighlightsColor);
@@ -232,7 +231,8 @@ internal class CustomizeSetFactory(
                 : c.ToNameU8();
         }).ToArray();
 
-        // Add names for both eye colors.
+        // Race has no dedicated menu. The first byte-zero entry can refer to Voice.
+        nameArray[(int)CustomizeIndex.Race]             = CustomizeIndex.Race.ToNameU8();
         nameArray[(int)CustomizeIndex.EyeColorLeft]      = CustomizeIndex.EyeColorLeft.ToNameU8();
         nameArray[(int)CustomizeIndex.EyeColorRight]     = CustomizeIndex.EyeColorRight.ToNameU8();
         nameArray[(int)CustomizeIndex.FacialFeature1]    = CustomizeIndex.FacialFeature1.ToNameU8();

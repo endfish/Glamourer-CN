@@ -1,5 +1,4 @@
-﻿using Dalamud.Game;
-using Dalamud.Hooking;
+﻿using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using Glamourer.GameData;
@@ -183,7 +182,7 @@ public sealed class CustomizeUnlockManager : IDisposable, ISavable, IRequiredSer
         IDataManager gameData)
     {
         var ret   = new Dictionary<CustomizeData, (uint Data, StringU8 Name)>();
-        var sheet = gameData.GetExcelSheet<CharaMakeCustomize>(ClientLanguage.English);
+        var sheet = gameData.GetExcelSheet<CharaMakeCustomize>(gameData.Language);
         foreach (var (clan, gender) in CustomizeManager.AllSets())
         {
             var list = customizations.Manager.GetSet(clan, gender);
