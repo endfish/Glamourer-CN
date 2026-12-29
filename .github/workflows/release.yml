@@ -4,6 +4,7 @@ on:
   push:
     tags-ignore:
       - testing_*
+      - cn-v*
 
 jobs:
   build:

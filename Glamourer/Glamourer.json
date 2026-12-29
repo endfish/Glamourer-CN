@@ -2,6 +2,7 @@
   "Author": "Ottermandias",
   "Name": "Glamourer",
   "NameLoc": "Glamourer-CN",
+  "Changelog": "本分支首次正式发布。支持国服捏脸选项、装备染色、设计和自动化，沿用原有配置与 IPC。请先启用兼容的 Penumbra，再启用本插件。",
   "Punchline": "调整角色捏脸、装备和染色，将外观保存为设计。",
   "Description": "Glamourer 简体中文版，由 Endfish 维护。需要启用 Penumbra。与原版共用配置和设计，请先停用其他版本的 Glamourer。",
   "Tags": [ "Appearance", "Glamour", "Race", "Outfit", "Armor", "Clothes", "Skins", "Customization", "Design", "Character" ],

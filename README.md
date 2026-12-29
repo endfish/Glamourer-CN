@@ -1,6 +1,6 @@
 # Glamourer-CN
 
-适用于《最终幻想 XIV》国服的 Glamourer 简体中文开发版。基于 [Ottermandias/Glamourer 1.7.1.3](https://github.com/Ottermandias/Glamourer/tree/1.7.1.3)，面向 Dalamud API 15。本仓库仅维护源码。
+适用于《最终幻想 XIV》国服的 Glamourer 简体中文版。基于 [Ottermandias/Glamourer 1.7.1.3](https://github.com/Ottermandias/Glamourer/tree/1.7.1.3)，面向 Dalamud API 15。正式版请从 [Endfish 插件源](https://github.com/endfish/DalamudPlugins) 安装。先启用兼容的 Penumbra，再启用 Glamourer-CN。请先备份配置和设计，并停用其他版本的 Glamourer。
 
 ## 使用开发版
 
