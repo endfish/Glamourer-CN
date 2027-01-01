@@ -464,9 +464,6 @@ public sealed class AutoDesignManager : ISavable, IReadOnlyList<AutoDesignSet>, 
     {
         j.WriteStartObject();
         j.WriteNumber("Version"u8, CurrentVersion);
-        if (_data.Count is 0)
-            return;
-
         j.WriteStartArray("Data"u8);
         foreach (var set in _data)
             set.Serialize(j);
@@ -483,8 +480,16 @@ public sealed class AutoDesignManager : ISavable, IReadOnlyList<AutoDesignSet>, 
 
         try
         {
-            var text    = JsonFunctions.ReadUtf8Bytes(file, out _);
-            var obj     = JsonDocument.Parse(text, JsonFunctions.DocumentOptions);
+            var text = JsonFunctions.ReadUtf8Bytes(file, out _);
+            // The old v1 writer returned immediately after the version for an empty list.
+            // Accept only that exact output. Never write during load or hide other parse errors.
+            if (text.Span.SequenceEqual("{\n\t\"Version\": 1"u8))
+            {
+                UpdateEnabled();
+                return;
+            }
+
+            using var obj = JsonDocument.Parse(text, JsonFunctions.DocumentOptions);
             var version = obj.RootElement.PropertyOrDefault("Version"u8, 0);
 
             switch (version)
