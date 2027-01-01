@@ -1,6 +1,7 @@
 ﻿using Glamourer.Designs;
 using Penumbra.GameData.Actors;
 using Penumbra.GameData.Enums;
+using Penumbra.GameData.Interop;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using Glamourer.GameData;
@@ -11,6 +12,14 @@ namespace Glamourer.State;
 public class ActorState
 {
     public readonly ActorIdentifier Identifier;
+
+    // Penumbra resolves a GPose copy to its player's identifier. The copy can still
+    // redraw after IsGPosing turns false. Use the same 42 slots as Penumbra's RedrawService.
+    private const int GPoseSlotCount = 42;
+
+    internal bool IsPlayerCopy(Actor actor)
+        => Identifier.Type is IdentifierType.Player
+         && actor.Index.Index is >= (int)ScreenActor.GPosePlayer and < (int)ScreenActor.GPosePlayer + GPoseSlotCount;
 
     public bool AllowsRedraw(ICondition condition)
         => Identifier.Type is not IdentifierType.Special && !condition[ConditionFlag.OccupiedInCutSceneEvent];

@@ -78,15 +78,13 @@ public sealed class StateManager(
 
         try
         {
-            // Initial Creation, use the actors data for the base data, 
-            // and the draw objects data for the model data (where possible).
-            state = new ActorState(identifier)
-            {
-                ModelData     = FromActor(actor, true,  false),
-                BaseData      = FromActor(actor, false, false),
-                LastJob       = (byte)(actor.IsCharacter ? actor.AsCharacter->CharacterData.ClassJob : 0),
-                LastTerritory = clientState.TerritoryType,
-            };
+            var created  = new ActorState(identifier);
+            var original = GetBaseActor(created, actor);
+            created.ModelData     = FromActor(actor, true, false);
+            created.BaseData      = FromActor(original, false, false);
+            created.LastJob       = (byte)(original.IsCharacter ? original.AsCharacter->CharacterData.ClassJob : 0);
+            created.LastTerritory = clientState.TerritoryType;
+            state                 = created;
             // state.Identifier is owned.
             _states.Add(state.Identifier, state);
             return true;
@@ -96,6 +94,18 @@ public sealed class StateManager(
             Glamourer.Log.Error($"Could not create new actor data for {identifier}:\n{ex}");
             return false;
         }
+    }
+
+    // A UI or IPC request may select the GPose copy first. Keep the selected model,
+    // but use the live player for game data when both share the same identifier.
+    private Actor GetBaseActor(ActorState state, Actor actor)
+    {
+        if (state.IsPlayerCopy(actor))
+            foreach (var candidate in Applier.GetData(state).Objects)
+                if (candidate.IsPlayer && !candidate.IsGPoseOrCutscene && candidate.GetIdentifier(actors) == state.Identifier)
+                    return candidate;
+
+        return actor;
     }
 
     /// <summary>

@@ -16,6 +16,7 @@ using Glamourer.Designs;
 using Penumbra.GameData.Interop;
 using Glamourer.Api.Enums;
 using Glamourer.Config;
+using ImSharp;
 using Luna;
 using Penumbra.Api.Wrappers;
 
@@ -58,9 +59,7 @@ public sealed class StateListener : IDisposable, IRequiredService
     private readonly Dictionary<Actor, CharacterWeapon> _fistOffhands = [];
 
     private ActorIdentifier _creatingIdentifier = ActorIdentifier.Invalid;
-    private bool            _isPlayerNpc;
     private ActorState?     _creatingState;
-    private ActorState?     _customizeState;
 
     public StateListener(StateManager manager, ItemManager items, PenumbraSubscriber penumbra, ActorManager actors, Configuration config,
         EquipSlotUpdating equipSlotUpdating, GearsetDataLoaded gearsetDataLoaded, WeaponLoading weaponLoading, VisorStateChanged visorState,
@@ -135,9 +134,6 @@ public sealed class StateListener : IDisposable, IRequiredService
         ref var customize = ref *(CustomizeArray*)args.Customize;
         if (_autoDesignApplier.Reduce(actor, _creatingIdentifier, out _creatingState))
         {
-            _isPlayerNpc = _creatingIdentifier.Type is IdentifierType.Player
-             && actor.IsCharacter
-             && actor.AsCharacter->GetObjectKind() is ObjectKind.EventNpc;
             switch (UpdateBaseData(actor, _creatingState, modelId, args.Customize, args.EquipData))
             {
                 // TODO 20260824 handle right
@@ -171,10 +167,10 @@ public sealed class StateListener : IDisposable, IRequiredService
             return;
 
         if (!actor.Identifier(_actors, out var identifier)
-         || !_manager.TryGetValue(identifier, out _customizeState))
+         || !_manager.TryGetValue(identifier, out var state))
             return;
 
-        UpdateCustomize(actor, _customizeState, ref arguments.Customize, false);
+        UpdateCustomize(actor, state, ref arguments.Customize, false);
     }
 
     private void UpdateCustomize(Actor actor, ActorState state, ref CustomizeArray customize, bool checkTransform)
@@ -415,6 +411,10 @@ public sealed class StateListener : IDisposable, IRequiredService
         _funModule.ApplyFunToWeapon(arguments.Actor, ref arguments.Weapon, arguments.Slot);
     }
 
+    // The object being created and the sender of a later slot event can differ.
+    private static unsafe bool IsPlayerNpc(Actor actor, ActorState state)
+        => state.Identifier.Type is IdentifierType.Player && actor.Valid && actor.AsObject->ObjectKind is ObjectKind.EventNpc;
+
     /// <summary> Update base data for a single changed equipment slot. </summary>
     private UpdateState UpdateBaseData(Actor actor, ActorState state, EquipSlot slot, CharacterArmor armor)
     {
@@ -440,6 +440,9 @@ public sealed class StateListener : IDisposable, IRequiredService
 
                     if (actorArmor.Value != state.BaseData.Armor(EquipSlot.Head).Value)
                     {
+                        if (state.IsPlayerCopy(actor))
+                            return UpdateState.Transformed;
+
                         var item = _items.Identify(slot, actorArmor.Set, actorArmor.Variant);
                         state.BaseData.SetItem(EquipSlot.Head, item);
                         state.BaseData.SetStain(EquipSlot.Head, actorArmor.Stains);
@@ -455,11 +458,17 @@ public sealed class StateListener : IDisposable, IRequiredService
         }
 
         var baseData = state.BaseData.Armor(slot);
+        // Reapply Glamourer overrides on redraw, but leave a native-only pose edit
+        // on the copy. Neither case is an equipment change on the live character.
+        if (state.IsPlayerCopy(actor))
+            return baseData.Value == armor.Value || !state.Sources[slot, false].IsGame() || !state.Sources[slot, true].IsGame()
+                ? UpdateState.NoChange
+                : UpdateState.Transformed;
 
         var change = UpdateState.NoChange;
         if (baseData.Stains != armor.Stains)
         {
-            if (_isPlayerNpc)
+            if (IsPlayerNpc(actor, state))
                 return UpdateState.Transformed;
 
             state.BaseData.SetStain(slot, armor.Stains);
@@ -468,7 +477,7 @@ public sealed class StateListener : IDisposable, IRequiredService
 
         if (baseData.Set.Id != armor.Set.Id || baseData.Variant != armor.Variant && !fistWeapon)
         {
-            if (_isPlayerNpc)
+            if (IsPlayerNpc(actor, state))
                 return UpdateState.Transformed;
 
             var item = _items.Identify(slot, armor.Set, armor.Variant);
@@ -499,10 +508,13 @@ public sealed class StateListener : IDisposable, IRequiredService
             return UpdateState.Transformed;
 
         var baseData = state.BaseData.BonusItem(slot);
+        if (state.IsPlayerCopy(actor))
+            return baseData.Id == actorItem.Id || !state.Sources[slot].IsGame() ? UpdateState.NoChange : UpdateState.Transformed;
+
         var change   = UpdateState.NoChange;
         if (baseData.Id != actorItem.Id || baseData.PrimaryId != item.Set || baseData.Variant != item.Variant)
         {
-            if (_isPlayerNpc)
+            if (IsPlayerNpc(actor, state))
                 return UpdateState.Transformed;
 
             var identified = _items.Identify(slot, item.Set, item.Variant);
@@ -589,6 +601,9 @@ public sealed class StateListener : IDisposable, IRequiredService
 
         if (state.BaseData.Crest(slot) != visible)
         {
+            if (state.IsPlayerCopy(actor))
+                return state.Sources[slot].IsGame() ? UpdateState.Transformed : UpdateState.NoChange;
+
             state.BaseData.SetCrest(slot, visible);
             return UpdateState.Change;
         }
@@ -607,6 +622,10 @@ public sealed class StateListener : IDisposable, IRequiredService
         }
 
         var baseData = state.BaseData.Weapon(slot);
+        // Independently posed weapons belong to the copy, not the player's gear.
+        if (state.IsPlayerCopy(actor))
+            return baseData.Value == weapon.Value ? UpdateState.NoChange : UpdateState.Transformed;
+
         var change   = UpdateState.NoChange;
 
         // Fist weapon bug hack
@@ -627,7 +646,7 @@ public sealed class StateListener : IDisposable, IRequiredService
 
         if (idsDiffer || nothingDiffers)
         {
-            if (_isPlayerNpc)
+            if (IsPlayerNpc(actor, state))
                 return UpdateState.Transformed;
 
             var item = _items.Identify(slot, weapon.Skeleton, weapon.Weapon, weapon.Variant,
@@ -657,6 +676,9 @@ public sealed class StateListener : IDisposable, IRequiredService
         if (modelId == state.BaseData.ModelId)
             return UpdateState.NoChange;
 
+        if (state.IsPlayerCopy(actor))
+            return UpdateState.Transformed;
+
         // Model ID did change, reload entire state accordingly.
         // Always use the actor for the base data.
         var isHuman = _humans.IsHuman(modelId);
@@ -681,12 +703,20 @@ public sealed class StateListener : IDisposable, IRequiredService
             return UpdateState.Transformed;
 
         // Check for player NPCs with a different game state.
-        if (_isPlayerNpc && !actor.Customize->Equals(state.BaseData.Customize))
+        if (IsPlayerNpc(actor, state) && !actor.Customize->Equals(state.BaseData.Customize))
             return UpdateState.Transformed;
 
         // Customize array did not change to stored state.
         if (state.BaseData.Customize.Equals(customize))
             return UpdateState.NoChange; // TODO 20260824 handle wrong base data.
+
+        if (state.IsPlayerCopy(actor))
+        {
+            foreach (var index in CustomizeIndex.Values)
+                if (!state.Sources[index].IsGame())
+                    return UpdateState.NoChange;
+            return UpdateState.Transformed;
+        }
 
         // Update customize base state.
         state.BaseData.Customize = customize;
@@ -723,6 +753,9 @@ public sealed class StateListener : IDisposable, IRequiredService
             return;
 
         // Update visor base state.
+        if (state.IsPlayerCopy(actor))
+            return;
+
         if (state.BaseData.SetVisor(arguments.Value))
         {
             // if base state changed, either overwrite the actual value if we have fixed values,
@@ -761,6 +794,9 @@ public sealed class StateListener : IDisposable, IRequiredService
             return;
 
         // Update visor base state.
+        if (state.IsPlayerCopy(arguments.Actor))
+            return;
+
         if (state.BaseData.SetEarsVisible(!arguments.State))
         {
             // if base state changed, either overwrite the actual value if we have fixed values,
@@ -794,6 +830,9 @@ public sealed class StateListener : IDisposable, IRequiredService
             return;
 
         // Update hat visibility state.
+        if (state.IsPlayerCopy(arguments.Actor))
+            return;
+
         if (state.BaseData.SetHatVisible(arguments.Visible))
         {
             // if base state changed, either overwrite the actual value if we have fixed values,
@@ -827,6 +866,9 @@ public sealed class StateListener : IDisposable, IRequiredService
             return;
 
         // Update weapon visibility state.
+        if (state.IsPlayerCopy(arguments.Actor))
+            return;
+
         if (state.BaseData.SetWeaponVisible(arguments.Value))
         {
             // if base state changed, either overwrite the actual value if we have fixed values,
@@ -913,7 +955,7 @@ public sealed class StateListener : IDisposable, IRequiredService
         _applier.ChangeMetaState(data, MetaIndex.WeaponState, _creatingState.ModelData.IsWeaponVisible());
         _applier.ChangeVisorState(args.DrawObject, _creatingState.ModelData.IsVisorToggled());
 
-        ApplyParameters(_creatingState, args.DrawObject);
+        ApplyParameters(_creatingState, args.DrawObject, args.GameObject);
     }
 
 
@@ -931,25 +973,26 @@ public sealed class StateListener : IDisposable, IRequiredService
 
     private void OnCustomizeChanged(in Model model)
     {
-        if (_customizeState is null)
-        {
-            var actor = _penumbra.GameObjectFromDrawObject(model);
-            if (_condition[ConditionFlag.CreatingCharacter] && actor.Index >= ObjectIndex.CutsceneStart)
-                return;
+        var actor = _penumbra.GameObjectFromDrawObject(model);
+        if (_condition[ConditionFlag.CreatingCharacter] && actor.Index >= ObjectIndex.CutsceneStart)
+            return;
 
-            if (!actor.Identifier(_actors, out var identifier)
-             || !_manager.TryGetValue(identifier, out _customizeState))
-                return;
-        }
-
-        ApplyParameters(_customizeState, model);
-        _customizeState = null;
+        if (actor.Identifier(_actors, out var identifier) && _manager.TryGetValue(identifier, out var state))
+            ApplyParameters(state, model, actor);
     }
 
-    private void ApplyParameters(ActorState state, Model model)
+    private void ApplyParameters(ActorState state, Model model, Actor actor)
     {
         if (!model.IsHuman)
             return;
+
+        if (state.IsPlayerCopy(actor))
+        {
+            foreach (var flag in CustomizeParameterExtensions.AllFlags)
+                if (!state.Sources[flag].IsGame())
+                    model.ApplySingleParameterData(flag, state.ModelData.Parameters);
+            return;
+        }
 
         var data = model.GetParameterData();
         foreach (var flag in CustomizeParameterExtensions.AllFlags)
